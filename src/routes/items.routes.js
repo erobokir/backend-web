@@ -10,8 +10,8 @@ router.get("/:id/qrcode", requireAuth, requireRole("superadmin"), ctrl.getItemQr
 router.get("/:id/logs", requireAuth, ctrl.getItemLogs);
 
 // Wewenang penuh kelola katalog barang -> superadmin
-router.post("/", requireAuth, requireRole("superadmin"), ctrl.createItem);
-router.patch("/:id", requireAuth, requireRole("superadmin"), ctrl.updateItem);
-router.delete("/:id", requireAuth, requireRole("superadmin"), ctrl.deleteItem);
+router.post("/", requireAuth, requireRole("superadmin", "divisi"), ctrl.createItem);
+router.patch("/:id", requireAuth, requireRole("superadmin", "divisi"), ctrl.updateItem);
+router.delete("/:id", requireAuth, requireRole("superadmin", "divisi"), ctrl.deleteItem);
 
 module.exports = router;
