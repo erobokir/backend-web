@@ -6,7 +6,7 @@ const ctrl = require("../controllers/items.controller");
 router.get("/", ctrl.listItems);
 router.get("/code/:code", ctrl.getItemByCode); // hasil scan QR
 router.get("/:id", ctrl.getItem);
-router.get("/:id/qrcode", requireAuth, requireRole("superadmin"), ctrl.getItemQrCode);
+router.get("/:id/qrcode", requireAuth, requireRole("superadmin", "divisi"), ctrl.getItemQrCode);
 router.get("/:id/logs", requireAuth, ctrl.getItemLogs);
 
 // Wewenang penuh kelola katalog barang -> superadmin
