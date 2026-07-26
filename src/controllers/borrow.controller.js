@@ -207,8 +207,6 @@ const returnBorrowRequest = asyncHandler(async (req, res) => {
     });
   }
 
-  // Barang rusak/hilang tetap tercatat dikembalikan secara administratif,
-  // tapi hanya kondisi "baik" yang benar-benar menambah stok pakai.
   const restock = condition === "baik" || !condition;
 
   if (restock) {
