@@ -1,7 +1,7 @@
 const supabase = require("../config/supabase");
 const { asyncHandler } = require("../utils/helpers");
 
-async function applyStockChange({ item_id, type, quantity, note, reference_borrow_id, user_id }) {
+async function applyStockChange({ item_id, type, quantity, note, reference_borrow_id, user_id, kondisi }) {
   const { data: item, error: itemErr } = await supabase
     .from("items")
     .select("*")
@@ -14,54 +14,72 @@ async function applyStockChange({ item_id, type, quantity, note, reference_borro
     throw err;
   }
 
-  const newQty = type === "masuk" ? item.quantity + quantity : item.quantity - quantity;
+  const isNoStock = kondisi === "habis" || kondisi === "rusak";
+  const actualQty = isNoStock ? 0 : quantity;
+  const newQty = type === "masuk"
+    ? item.quantity + actualQty
+    : item.quantity - actualQty;
+
   if (newQty < 0) {
     const err = new Error(`Stok tidak mencukupi. Sisa stok saat ini: ${item.quantity}.`);
     err.status = 400;
     throw err;
   }
 
+  const patch = { updated_at: new Date().toISOString() };
+  if (!isNoStock) patch.quantity = newQty;
+  if (kondisi) patch.kondisi = kondisi;
+
   const { error: updErr } = await supabase
     .from("items")
-    .update({ quantity: newQty, updated_at: new Date().toISOString() })
+    .update(patch)
     .eq("id", item_id);
   if (updErr) throw updErr;
 
+  const logNote = isNoStock
+    ? note || `Kondisi: ${kondisi}`
+    : note;
+
   const { data: log, error: logErr } = await supabase
     .from("item_logs")
-    .insert({ item_id, type, quantity, note, reference_borrow_id, user_id })
+    .insert({
+      item_id,
+      type,
+      quantity: actualQty,
+      note: logNote,
+      reference_borrow_id,
+      user_id,
+      kondisi: kondisi || "baik",
+    })
     .select()
     .single();
   if (logErr) throw logErr;
 
-  return { item: { ...item, quantity: newQty }, log };
+  return { item: { ...item, quantity: newQty, kondisi: kondisi || item.kondisi }, log };
 }
 
-/**
- * POST /api/stock/masuk -- pendataan barang masuk (restock)
- * Role: superadmin, divisi organisasi
- */
 const stockIn = asyncHandler(async (req, res) => {
-  const { item_id, quantity, note } = req.body;
-  if (!item_id || !quantity || Number(quantity) <= 0) {
-    return res.status(400).json({ message: "item_id dan quantity (>0) wajib diisi." });
+  const { item_id, quantity, note, kondisi } = req.body;
+  const isNoStock = kondisi === "habis" || kondisi === "rusak";
+
+  if (!item_id) {
+    return res.status(400).json({ message: "item_id wajib diisi." });
   }
+  if (!isNoStock && (!quantity || Number(quantity) <= 0)) {
+    return res.status(400).json({ message: "quantity (>0) wajib diisi untuk kondisi baik." });
+  }
+
   const result = await applyStockChange({
     item_id,
     type: "masuk",
-    quantity: Number(quantity),
-    note: note || "Pendataan barang masuk",
+    quantity: isNoStock ? 0 : Number(quantity),
+    note: note || (isNoStock ? `Kondisi: ${kondisi}` : "Pendataan barang masuk"),
     user_id: req.user.id,
+    kondisi: kondisi || "baik",
   });
   res.status(201).json(result);
 });
 
-/**
- * POST /api/stock/keluar -- pengeluaran langsung di luar alur peminjaman
- * (mis. barang habis pakai / rusak / hilang), khusus superadmin karena
- * alur normal barang keluar wajib lewat pengajuan + ACC ketua ekskul.
- * Role: superadmin
- */
 const stockOut = asyncHandler(async (req, res) => {
   const { item_id, quantity, note } = req.body;
   if (!item_id || !quantity || Number(quantity) <= 0) {
@@ -73,11 +91,11 @@ const stockOut = asyncHandler(async (req, res) => {
     quantity: Number(quantity),
     note: note || "Pengeluaran langsung oleh superadmin",
     user_id: req.user.id,
+    kondisi: "baik",
   });
   res.status(201).json(result);
 });
 
-/** GET /api/stock/logs -- laporan histori seluruh transaksi masuk/keluar */
 const listLogs = asyncHandler(async (req, res) => {
   const { type, from, to, item_id } = req.query;
   let query = supabase

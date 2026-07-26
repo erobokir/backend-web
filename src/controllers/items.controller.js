@@ -78,6 +78,7 @@ const createItem = asyncHandler(async (req, res) => {
       unit: unit || "pcs",
       quantity: Number(quantity) || 0,
       min_stock: Number(min_stock) || 1,
+      kondisi: "baik",
       location: location || null,
       description: description || null,
       image_url: image_url || null,
@@ -88,7 +89,6 @@ const createItem = asyncHandler(async (req, res) => {
 
   if (error) throw error;
 
-  // Jika ada stok awal, catat sebagai log barang masuk pertama
   if (data.quantity > 0) {
     await supabase.from("item_logs").insert({
       item_id: data.id,
@@ -96,6 +96,7 @@ const createItem = asyncHandler(async (req, res) => {
       quantity: data.quantity,
       note: "Stok awal saat barang didaftarkan",
       user_id: req.user.id,
+      kondisi: "baik",
     });
   }
 
@@ -105,7 +106,7 @@ const createItem = asyncHandler(async (req, res) => {
 
 /** PATCH /api/items/:id -- superadmin: edit data barang (bukan stok) */
 const updateItem = asyncHandler(async (req, res) => {
-  const { name, category, unit, min_stock, location, description, image_url } = req.body;
+  const { name, category, unit, min_stock, location, description, image_url, kondisi } = req.body;
   const patch = { updated_at: new Date().toISOString() };
   if (name !== undefined) patch.name = name;
   if (category !== undefined) patch.category = category;
@@ -114,6 +115,7 @@ const updateItem = asyncHandler(async (req, res) => {
   if (location !== undefined) patch.location = location;
   if (description !== undefined) patch.description = description;
   if (image_url !== undefined) patch.image_url = image_url;
+  if (kondisi !== undefined && ["baik", "habis", "rusak"].includes(kondisi)) patch.kondisi = kondisi;
 
   const { data, error } = await supabase
     .from("items")
